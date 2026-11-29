@@ -72,6 +72,7 @@ const SOURCE_FILTERS: Array<{ key: SourceFilter; label: string }> = [
   { key: 'claude', label: 'Claude' },
   { key: 'codex', label: 'Codex' },
   { key: 'cherrystudio', label: 'Cherry Studio' },
+  { key: 'antigravity', label: 'Antigravity' },
 ]
 
 interface SidebarProps {

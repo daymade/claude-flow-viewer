@@ -43,6 +43,13 @@ export const SOURCE_METADATA: Record<SessionSource, SourceMetadata> = {
     ...NEUTRAL,
     viewLabel: 'Session view',
   },
+  antigravity: {
+    source: 'antigravity',
+    label: 'Antigravity',
+    sectionLabel: 'Antigravity conversations',
+    ...NEUTRAL,
+    viewLabel: 'Conversation view',
+  },
 }
 
-export const SOURCE_ORDER: SessionSource[] = ['claude', 'codex', 'cherrystudio']
+export const SOURCE_ORDER: SessionSource[] = ['claude', 'codex', 'cherrystudio', 'antigravity']

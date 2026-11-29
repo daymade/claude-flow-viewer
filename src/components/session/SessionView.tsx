@@ -7,6 +7,7 @@ import { useHoverCard, HoverCard } from '../shared/HoverCard'
 import { SessionResources, type ReadToolResult, type ResolveImage, type SessionResourcesValue } from './SessionResources'
 import type {DeferredOriginalStore} from '../../lib/deferred-original-store'
 import {DeferredToolResult, DeferredSourceRecord} from './DeferredOriginal'
+import { AntigravitySourceRecord } from './AntigravitySourceRecord'
 import {
   PromptBlock,
   AiTextBlock,
@@ -293,6 +294,11 @@ export function SessionView({
       >
         {header}
         <div className="py-6 px-4 max-w-4xl mx-auto sm:py-8 sm:px-8">
+          {data.coverageNotices && data.coverageNotices.length > 0 && (
+            <ul className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" aria-label="Transcript coverage">
+              {data.coverageNotices.map(notice => <li key={notice}>{notice}</li>)}
+            </ul>
+          )}
           {rendered}
           {emptyKind && (
             <div className="reader-empty-state" role="status" data-empty-state={emptyKind}>
@@ -503,6 +509,7 @@ function renderAnchoredMessage(
 
 export function SourceRecordDetails({msg,forceMount=false}:{msg:SessionMessage;forceMount?:boolean}) {
   if(msg.kind==='deferred-tool-result')return <DeferredSourceRecord record={msg.deferred} forceMount={forceMount}/>
+  if (msg.antigravityRecord) return <AntigravitySourceRecord reference={msg.antigravityRecord} />
   const raw = typeof msg.sourceRecordRaw === 'string' ? msg.sourceRecordRaw : null
   return raw !== null || msg.sourceRecord ? <DeferredDetails forceMount={forceMount} className="ml-6 my-2 text-[11px] text-stone-400"><summary className="cursor-pointer">Original native record</summary>{()=> <pre className="p-3 whitespace-pre-wrap break-words max-h-80 overflow-auto bg-stone-50">{raw ?? JSON.stringify(msg.sourceRecord,null,2)}</pre>}</DeferredDetails> : null
 }
