@@ -113,7 +113,8 @@ export default function App() {
     const cancelled = { current: false }
     dispatch({ type: 'LOAD_START' })
 
-    tryAutoLoad().then(async (store) => {
+    const antigravityOnly = new URLSearchParams(window.location.search).get('source') === 'antigravity'
+    tryAutoLoad(antigravityOnly).then(async (store) => {
       if (cancelled.current) return
       if (store) {
         const projects = await store.scanProjects()
