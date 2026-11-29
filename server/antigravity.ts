@@ -67,30 +67,45 @@ export class AntigravitySessions {
     this.dataDir = process.env.ANTIGRAVITY_APP_DATA_DIR || path.join(homeDir, '.gemini', 'antigravity-cli')
   }
 
-  private async read<T extends ReaderStatus>(args: string[]): Promise<T> {
+  private async readerPath(): Promise<string> {
     const configured = process.env.CLAUDE_FLOW_ANTIGRAVITY_READER
     const relative = 'read-claude-code-history/scripts/read_antigravity_session.py'
     const candidates = configured ? [configured] : ['.agents', '.claude', '.codex'].map(
       host => path.join(this.homeDir, host, 'skills', relative),
     )
-    let script: string | undefined
     for (const file of candidates) {
       if (await access(file, constants.R_OK).then(() => true, () => false)) {
-        script = file
-        break
+        return path.resolve(file)
       }
     }
-    if (!script) throw new AntigravityReadError('Install or configure the Antigravity session reader.')
+    throw new AntigravityReadError('Install or configure the Antigravity session reader.')
+  }
 
+  async availability(): Promise<{ message: string }> {
+    const script = await this.readerPath()
+    const { stdout } = await execute('python3', ['-I', script, '--help'], { timeout: 3000, maxBuffer: 32768 })
+    if (!stdout.includes('--timeline') || !stdout.includes('--original-record')) {
+      throw new AntigravityReadError('Update the Antigravity session reader to open the timeline and original steps.')
+    }
+    const sessions = await this.catalog()
+    return { message: sessions.length ? '' : 'No indexed Antigravity sessions found. You can still search by conversation UUID.' }
+  }
+
+  private async read<T extends ReaderStatus>(args: string[]): Promise<T> {
+    const script = await this.readerPath()
     let stdout: string
     try {
       const result = await execute('python3', [
-        '-I', path.resolve(script), '--app-data-dir', this.dataDir,
+        '-I', script, '--app-data-dir', this.dataDir,
         '--format', 'json', '--max-output-bytes', String(OUTPUT_LIMIT), ...args,
       ], { timeout: 15000, maxBuffer: OUTPUT_LIMIT, encoding: 'utf8' })
       stdout = result.stdout
     } catch (error) {
-      stdout = (error as { stdout?: string }).stdout ?? ''
+      const result = error as { stdout?: string; stderr?: string }
+      if (result.stderr?.includes('unrecognized arguments') && args.some(arg => arg === '--timeline' || arg === '--original-record')) {
+        throw new AntigravityReadError('Update the Antigravity session reader to open the timeline and original steps.')
+      }
+      stdout = result.stdout ?? ''
     }
     let payload: T
     try {
@@ -99,6 +114,7 @@ export class AntigravitySessions {
       throw new AntigravityReadError('The Antigravity reader could not read this request. Check that it is up to date.')
     }
     if (payload.status === 'not_found') throw new AntigravityReadError('Antigravity conversation not found.', 404)
+    if (payload.status === 'missing_or_ambiguous') throw new AntigravityReadError('The original step is missing or ambiguous.', 404)
     if (payload.status === 'truncated') throw new AntigravityReadError('Antigravity evidence exceeds the Viewer response limit.', 413)
     if (payload.status !== 'ok') throw new AntigravityReadError('Antigravity history is unavailable.')
     return payload

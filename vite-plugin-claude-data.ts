@@ -409,6 +409,18 @@ export function claudeDataPlugin(): Plugin {
         return
       }
 
+      if (pathname === '/api/antigravity/status') {
+        res.setHeader('Content-Type', 'application/json')
+        antigravity.availability().then(status => {
+          res.end(JSON.stringify(status))
+        }).catch(error => {
+          res.end(JSON.stringify({
+            message: error instanceof AntigravityReadError ? error.message : 'The Antigravity session reader could not start.',
+          }))
+        })
+        return
+      }
+
       if (pathname === '/api/antigravity/original') {
         const params = new URL(url, 'http://localhost').searchParams
         res.setHeader('Content-Type', 'application/json')

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import type { ProjectMeta, SessionMarkers, SessionMeta, SessionSource } from '../../types/session'
 import {
@@ -82,6 +82,24 @@ interface SidebarProps {
   searchQuery: string
   onSelectSession: (projectEncoded: string, sessionId: string) => void
   onLoadAllSessions: (projectEncoded: string) => void
+}
+
+function AntigravityAvailability() {
+  const [message, setMessage] = useState('Checking Antigravity history…')
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/antigravity/status', { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error()
+        const status = await response.json() as { message: string }
+        setMessage(status.message || 'Reload the Viewer to refresh the conversation list.')
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setMessage('Use the local Viewer server to read Antigravity history.')
+      })
+    return () => controller.abort()
+  }, [])
+  return <p className="px-3 py-2 text-xs text-stone-600" role="status">{message}</p>
 }
 
 export function Sidebar({
@@ -293,6 +311,7 @@ export function Sidebar({
         )}
       </div>
 
+      {sourceFilter === 'antigravity' && !projects.some(project => project.source === 'antigravity') && <AntigravityAvailability />}
       {sourceOrder.map((source) => {
         const sectionProjects = filteredProjects.filter((project) => project.source === source)
         if (sectionProjects.length === 0) return null
