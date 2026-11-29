@@ -192,6 +192,8 @@ in `~/.agents/skills`, `~/.claude/skills` or `~/.codex/skills`. Set
 `CLAUDE_FLOW_ANTIGRAVITY_READER` to an absolute reader path for alternate installations.
 Run `npm run dev` or `npm run preview` to browse the indexed conversations by workspace.
 Paste a bare UUID or `conversation://<uuid>` into search to open an exact session.
+Open `/?source=antigravity` to browse this source without initializing the
+full-library text index. Exact session lookup and original steps are available in this view.
 Turn on the tool and marker filters to inspect tool activity and compaction.
 Open **Original step** to retrieve the source record and expand shortened previews.
 If the transcript changes, reopen the session to refresh the original-step links.

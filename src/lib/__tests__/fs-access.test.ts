@@ -31,6 +31,20 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+it('keeps Antigravity-only startup and exact lookup off the global search backend', async () => {
+  const fetcher = vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response('[]'))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+  const store = await tryAutoLoad(true)
+  expect(await store?.scanProjects()).toEqual([])
+  expect(await store?.getSearchBackendStatus()).toMatchObject({ available: false, reason: 'source-scoped' })
+  await store?.resolveSession?.('11111111-1111-4111-8111-111111111111')
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+    '/api/scan?source=antigravity',
+    '/api/resolve-session?id=conversation%3A%2F%2F11111111-1111-4111-8111-111111111111',
+  ])
+})
+
 function makeCherryStudioFileList(): FileList {
   const file = { name: 'agents.db', webkitRelativePath: 'Library/Application Support/CherryStudioDev/Data/agents.db' }
   return {

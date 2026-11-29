@@ -348,7 +348,11 @@ export function claudeDataPlugin(): Plugin {
       }
 
       if (pathname === '/api/scan') {
-        scanAllProjects(claudeProjectsDir, codexRootDir, codexSessionsDir, sessionScanCache, antigravity).then((projects) => {
+        const antigravityOnly = new URL(url, 'http://localhost').searchParams.get('source') === 'antigravity'
+        const scan = antigravityOnly
+          ? scanOnlyAntigravity(antigravity)
+          : scanAllProjects(claudeProjectsDir, codexRootDir, codexSessionsDir, sessionScanCache, antigravity)
+        scan.then((projects) => {
           res.setHeader('Content-Type', 'application/json')
           res.end(JSON.stringify(projects))
         }).catch((err) => {
@@ -757,6 +761,12 @@ async function scanAntigravityProjects(
     project.totalSessionCount++
     if (onlyProject || project.sessions.length < 50) project.sessions.push(meta)
   }
+}
+
+async function scanOnlyAntigravity(antigravity: AntigravitySessions): Promise<ProjectMeta[]> {
+  const projects = new Map<string, ScanSummary>()
+  await scanAntigravityProjects(projects, antigravity).catch(() => undefined)
+  return finalizeProjects(projects)
 }
 
 async function resolveClaudeSessionById(

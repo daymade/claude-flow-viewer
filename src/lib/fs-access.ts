@@ -18,6 +18,7 @@ import {
 } from './providers/codex'
 import { isCherryStudioProjectId } from './providers/cherrystudio'
 import { selectCodexRootSessions } from './codex-navigation'
+import { isSessionUuid } from './session-identifier'
 
 const MAX_CLAUDE_SESSIONS_PER_PROJECT = 50
 const MAX_CODEX_GROUPS_PER_PROJECT = 50
@@ -101,7 +102,7 @@ export interface SearchBackendReadyStatus {
 export interface SearchBackendUnavailableStatus {
   available: false
   backend: 'sqlite'
-  reason: 'server-required'
+  reason: 'server-required' | 'source-scoped'
   message: string
 }
 
@@ -787,14 +788,16 @@ class InputFallbackStore implements FileStore {
 class APIFileStore implements FileStore {
   private projectSources = new Map<string, SessionSource>()
   private initialProjects: ProjectMeta[] | null
+  private readonly antigravityOnly: boolean
 
-  constructor(initialProjects: ProjectMeta[] | null = null) {
+  constructor(initialProjects: ProjectMeta[] | null = null, antigravityOnly = false) {
     this.initialProjects = initialProjects
+    this.antigravityOnly = antigravityOnly
   }
 
   async scanProjects(): Promise<ProjectMeta[]> {
     const projects = this.initialProjects ?? await (async () => {
-      const res = await fetch('/api/scan')
+      const res = await fetch(this.antigravityOnly ? '/api/scan?source=antigravity' : '/api/scan')
       if (!res.ok) throw new Error(`API scan failed: ${res.status}`)
       return res.json() as Promise<ProjectMeta[]>
     })()
@@ -847,6 +850,12 @@ class APIFileStore implements FileStore {
   }
 
   async getSearchBackendStatus(): Promise<SearchBackendStatus> {
+    if (this.antigravityOnly) {
+      return {
+        available: false, backend: 'sqlite', reason: 'source-scoped',
+        message: 'Paste a conversation UUID to open it. Full-library text search is available in the full Viewer.',
+      }
+    }
     const res = await fetch('/api/search/status')
     if (!res.ok) throw new Error(`Search status request failed: ${res.status}`)
     return res.json()
@@ -873,7 +882,8 @@ class APIFileStore implements FileStore {
   }
 
   async resolveSession(input: string): Promise<ResolvedSessionRef | null> {
-    const res = await fetch(`/api/resolve-session?id=${encodeURIComponent(input)}`)
+    const id = this.antigravityOnly && isSessionUuid(input) ? `conversation://${input.trim()}` : input
+    const res = await fetch(`/api/resolve-session?id=${encodeURIComponent(id)}`)
     // 404 (no such session) and 400 (invalid id) are genuine misses; a 5xx is a server error that
     // must surface as an error, not be flattened into "not found".
     if (res.status === 404 || res.status === 400) return null
@@ -915,12 +925,12 @@ export function createStoreFromHandle(handle: FileSystemDirectoryHandle): FileSt
   return new FSAccessStore(handle)
 }
 
-export async function tryAutoLoad(): Promise<FileStore | null> {
+export async function tryAutoLoad(antigravityOnly = false): Promise<FileStore | null> {
   try {
-    const res = await fetch('/api/scan')
+    const res = await fetch(antigravityOnly ? '/api/scan?source=antigravity' : '/api/scan')
     if (res.ok) {
       const projects = await res.json() as ProjectMeta[]
-      return new APIFileStore(projects)
+      return new APIFileStore(projects, antigravityOnly)
     }
   } catch {
     // API not available.
