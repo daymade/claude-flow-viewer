@@ -44,6 +44,11 @@ export function detectSessionIdentifier(input: string): SessionIdentifierMatch |
   const trimmed = input.trim()
   if (!trimmed) return null
 
+  const agy = /^conversation:\/\/(.+)$/i.exec(trimmed)
+  if (agy && isSessionUuid(agy[1])) {
+    return { kind: 'bare-id', sessionId: agy[1].toLowerCase(), sourceHint: 'antigravity' }
+  }
+
   // 1. Explicit app hash `#/{projectEncoded}/{sessionId}` — the only form carrying a project.
   if (trimmed.startsWith('#/')) {
     const parts = trimmed.slice(2).split('/')

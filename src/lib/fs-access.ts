@@ -69,6 +69,7 @@ export function getCherryStudioBrowserModeNotice(): string {
 
 /** Single inference of source from an encoded project id, used by every store's resolve path. */
 function inferSourceFromProjectEncoded(projectEncoded: string): SessionSource {
+  if (projectEncoded.startsWith('antigravity:')) return 'antigravity'
   if (isCherryStudioProjectId(projectEncoded)) return 'cherrystudio'
   return isCodexProjectId(projectEncoded) ? 'codex' : 'claude'
 }
@@ -812,7 +813,7 @@ class APIFileStore implements FileStore {
   async readSessionContent(projectEncoded: string, sessionId: string): Promise<string> {
     const source = this.resolveProjectSource(projectEncoded)
     const res = await fetch(`/api/session/${source}/${encodeURIComponent(projectEncoded)}/${encodeURIComponent(sessionId)}`)
-    if (!res.ok) throw new Error(`Session fetch failed: ${res.status}`)
+    if (!res.ok) throw new Error(await readApiErrorMessage(res, `Session fetch failed: ${res.status}`))
     return res.text()
   }
 

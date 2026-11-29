@@ -164,7 +164,8 @@ export function useSearchController({
       setState((prev) => ({ ...prev, resolved: null, resolvedStatus: 'resolving' }))
     })
 
-    void resolveSession.call(fileStore, match.sessionId).then((ref) => {
+    const requestedId = match.sourceHint === 'antigravity' ? `conversation://${match.sessionId}` : match.sessionId
+    void resolveSession.call(fileStore, requestedId).then((ref) => {
       if (cancelled) return
       startTransition(() => {
         setState((prev) => ({ ...prev, resolved: ref, resolvedStatus: ref ? 'hit' : 'miss' }))

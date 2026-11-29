@@ -23,6 +23,7 @@ import { listCachedSessionFiles } from './server/search/session-catalog'
 import { listCherryStudioIndexedSessions, readCherryStudioSessionContent } from './server/cherrystudio/catalog'
 import { ClaudeSkillRecommendationService } from './server/recommendations/claude-skill-recommendation-service'
 import { SessionScanCache, getSessionScanCachePath } from './server/scan/session-scan-cache'
+import { AntigravityReadError, AntigravitySessions } from './server/antigravity'
 import type { SearchQueryOptions } from './src/lib/search'
 import type { SkillRecommendationAnalyzeOptions } from './src/lib/skill-recommendations'
 import type { UserInputListOptions } from './src/lib/user-inputs'
@@ -100,6 +101,7 @@ export function claudeDataPlugin(): Plugin {
   const codexSessionsDir = path.join(codexRootDir, 'sessions')
   const shareRootDir = path.join(homeDir, '.claude-flow-viewer', 'shares')
   const sessionScanCache = new SessionScanCache(getSessionScanCachePath(homeDir))
+  const antigravity = new AntigravitySessions(homeDir)
   const searchService = createSQLiteSearchService({
     claudeProjectsDir,
     codexRootDir,
@@ -346,7 +348,7 @@ export function claudeDataPlugin(): Plugin {
       }
 
       if (pathname === '/api/scan') {
-        scanAllProjects(claudeProjectsDir, codexRootDir, codexSessionsDir, sessionScanCache).then((projects) => {
+        scanAllProjects(claudeProjectsDir, codexRootDir, codexSessionsDir, sessionScanCache, antigravity).then((projects) => {
           res.setHeader('Content-Type', 'application/json')
           res.end(JSON.stringify(projects))
         }).catch((err) => {
@@ -368,7 +370,7 @@ export function claudeDataPlugin(): Plugin {
         const source = rest.slice(0, slashIdx) as SessionSource
         const projectEncoded = decodeURIComponent(rest.slice(slashIdx + 1))
 
-        scanProjectSessions(source, projectEncoded, claudeProjectsDir, codexRootDir, codexSessionsDir, sessionScanCache).then((sessions) => {
+        scanProjectSessions(source, projectEncoded, claudeProjectsDir, codexRootDir, codexSessionsDir, sessionScanCache, antigravity).then((sessions) => {
           res.setHeader('Content-Type', 'application/json')
           res.end(JSON.stringify(sessions))
         }).catch((err) => {
@@ -391,12 +393,43 @@ export function claudeDataPlugin(): Plugin {
         const projectEncoded = decodeURIComponent(parts[1])
         const sessionId = decodeURIComponent(parts.slice(2).join('/'))
 
-        readSessionContent(source, projectEncoded, sessionId, claudeProjectsDir, codexSessionsDir).then((content) => {
+        readSessionContent(source, projectEncoded, sessionId, claudeProjectsDir, codexSessionsDir, antigravity).then((content) => {
           res.setHeader('Content-Type', 'text/plain; charset=utf-8')
           res.end(content)
         }).catch((err) => {
+          if (err instanceof AntigravityReadError) {
+            res.statusCode = err.statusCode
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: err.message }))
+            return
+          }
           res.statusCode = err instanceof NotFoundError ? 404 : 500
           res.end(String(err.message || err))
+        })
+        return
+      }
+
+      if (pathname === '/api/antigravity/status') {
+        res.setHeader('Content-Type', 'application/json')
+        antigravity.availability().then(status => {
+          res.end(JSON.stringify(status))
+        }).catch(error => {
+          res.end(JSON.stringify({
+            message: error instanceof AntigravityReadError ? error.message : 'The Antigravity session reader could not start.',
+          }))
+        })
+        return
+      }
+
+      if (pathname === '/api/antigravity/original') {
+        const params = new URL(url, 'http://localhost').searchParams
+        res.setHeader('Content-Type', 'application/json')
+        res.setHeader('Cache-Control', 'no-store')
+        antigravity.original(params.get('id') ?? '', params.get('step') ?? '', params.get('revision') ?? '').then(record => {
+          res.end(JSON.stringify({ record }))
+        }).catch(error => {
+          res.statusCode = error instanceof AntigravityReadError ? error.statusCode : 500
+          res.end(JSON.stringify({ error: error instanceof AntigravityReadError ? error.message : 'Could not read the original step.' }))
         })
         return
       }
@@ -414,13 +447,18 @@ export function claudeDataPlugin(): Plugin {
           return
         }
 
-        resolveSessionById(id, claudeProjectsDir, codexSessionsDir).then((ref) => {
+        resolveSessionById(id, claudeProjectsDir, codexSessionsDir, antigravity).then((ref) => {
           res.setHeader('Content-Type', 'application/json')
           res.end(JSON.stringify(ref))
         }).catch((err) => {
           if (err instanceof ValidationError) {
             res.statusCode = 400
             res.end(String(err.message))
+            return
+          }
+          if (err instanceof AntigravityReadError) {
+            res.statusCode = err.statusCode
+            res.end(err.message)
             return
           }
           res.statusCode = err instanceof NotFoundError ? 404 : 500
@@ -524,6 +562,7 @@ async function scanAllProjects(
   codexRootDir: string,
   codexSessionsDir: string,
   sessionScanCache: SessionScanCache,
+  antigravity: AntigravitySessions,
 ): Promise<ProjectMeta[]> {
   const projectMap = new Map<string, ScanSummary>()
   codexProjectSessionCatalog.clear()
@@ -532,6 +571,7 @@ async function scanAllProjects(
   await Promise.all([
     scanClaudeProjects(projectMap, claudeProjectsDir, sessionScanCache),
     scanCodexProjects(projectMap, codexRootDir, codexSessionsDir, sessionScanCache),
+    scanAntigravityProjects(projectMap, antigravity).catch(() => undefined),
   ])
   await scanCherryStudioProjects(projectMap)
   await sessionScanCache.persist()
@@ -546,7 +586,13 @@ async function scanProjectSessions(
   codexRootDir: string,
   codexSessionsDir: string,
   sessionScanCache: SessionScanCache,
+  antigravity: AntigravitySessions,
 ): Promise<SessionMeta[]> {
+  if (source === 'antigravity') {
+    const projects = new Map<string, ScanSummary>()
+    await scanAntigravityProjects(projects, antigravity, projectEncoded)
+    return projects.get(projectEncoded)?.sessions ?? []
+  }
   await sessionScanCache.load()
   if (source === 'codex') {
     const cached = codexProjectSessionCatalog.get(projectEncoded)
@@ -576,7 +622,12 @@ async function readSessionContent(
   sessionId: string,
   claudeProjectsDir: string,
   codexSessionsDir: string,
+  antigravity: AntigravitySessions,
 ): Promise<string> {
+  if (source === 'antigravity') {
+    const data = await antigravity.session(sessionId)
+    return JSON.stringify({ __serverParsed: true, data } satisfies ServerParsedSessionEnvelope)
+  }
   if (source === 'cherrystudio') {
     return readCherryStudioSessionContent(sessionId, {
       homeDir: path.resolve(claudeProjectsDir, '..', '..'),
@@ -655,7 +706,17 @@ async function resolveSessionById(
   rawId: string,
   claudeProjectsDir: string,
   codexSessionsDir: string,
+  antigravity: AntigravitySessions,
 ): Promise<ResolvedSessionRef> {
+  const agyLink = /^conversation:\/\/([0-9a-f-]+)$/i.exec(rawId.trim())
+  if (agyLink) {
+    const id = agyLink[1].toLowerCase()
+    if (!RESOLVE_UUID_RE.test(id)) throw new ValidationError('Invalid Antigravity conversation identifier')
+    const ref = await antigravity.resolve(id)
+    if (!ref) throw new NotFoundError('Antigravity conversation not found')
+    return ref
+  }
+
   const normalized = normalizeResolveId(rawId)
   const homeDir = path.resolve(claudeProjectsDir, '..', '..')
 
@@ -674,7 +735,28 @@ async function resolveSessionById(
   const codex = await resolveCodexSessionById(normalized.id, codexSessionsDir)
   if (codex) return codex
 
+  const agy = await antigravity.resolve(normalized.id)
+  if (agy) return agy
+
   throw new NotFoundError(`No session found with id: ${normalized.id}`)
+}
+
+async function scanAntigravityProjects(
+  projects: Map<string, ScanSummary>,
+  antigravity: AntigravitySessions,
+  onlyProject?: string,
+): Promise<void> {
+  for (const { projectEncoded, meta } of await antigravity.catalog()) {
+    if (!meta || (onlyProject && onlyProject !== projectEncoded)) continue
+    let project = projects.get(projectEncoded)
+    if (!project) {
+      const decodedName = projectEncoded.slice('antigravity:'.length)
+      project = { source: 'antigravity', decodedName, shortName: path.basename(decodedName) || decodedName, sessions: [], totalSessionCount: 0 }
+      projects.set(projectEncoded, project)
+    }
+    project.totalSessionCount++
+    if (onlyProject || project.sessions.length < 50) project.sessions.push(meta)
+  }
 }
 
 async function resolveClaudeSessionById(

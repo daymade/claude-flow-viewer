@@ -183,6 +183,19 @@ The viewer supports these local source layouts:
 
 - Claude Code: `~/.claude/projects/{project}/{session}.jsonl`
 - Codex: `~/.codex/sessions/**/*.jsonl` plus optional `~/.codex/session_index.jsonl`
+- Antigravity CLI: `~/.gemini/antigravity-cli` or `ANTIGRAVITY_APP_DATA_DIR` in local server mode
+
+Antigravity uses Python 3.10+ and the
+[history reader](https://github.com/daymade/claude-code-skills/blob/main/daymade-claude-code/read-claude-code-history/scripts/read_antigravity_session.py)
+from the `read-claude-code-history` skill. The server discovers an installed reader
+in `~/.agents/skills`, `~/.claude/skills` or `~/.codex/skills`. Set
+`CLAUDE_FLOW_ANTIGRAVITY_READER` to an absolute reader path for alternate installations.
+Run `npm run dev` or `npm run preview` to browse the indexed conversations by workspace.
+Paste a bare UUID or `conversation://<uuid>` into search to open an exact session.
+Turn on the tool and marker filters to inspect tool activity and compaction.
+Open **Original step** to retrieve the source record and expand shortened previews.
+If the transcript changes, reopen the session to refresh the original-step links.
+The session view reports gaps in the retained log.
 - Cherry Studio: server-backed support for agent sessions from `Data/agents.db` plus recovered regular chats from the resolved local `userData` dir. The resolver checks `~/.cherrystudio/config/config.json` first, then default macOS `CherryStudio` / `CherryStudioDev` app-data paths, using `Local Storage` / `IndexedDB` presence to find the active install.
 
 All sources are normalized into the same UI model. Claude sessions stay grouped by encoded project directory; Codex sessions are grouped by `cwd` from `session_meta`; Cherry Studio sessions are grouped under a `Cherry Studio` source project backed by the resolved local `userData` directory.

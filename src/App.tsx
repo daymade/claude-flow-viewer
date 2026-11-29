@@ -54,8 +54,10 @@ async function loadDeepLink(
   // Resolve by identifier: reaches sessions beyond the 50-cap and returns meta to upsert so
   // AppShell can derive activeSession. Only a genuine miss falls back to most recent.
   let ref: ResolvedSessionRef | null = null
+  const antigravityLink = plan.projectEncoded?.startsWith('antigravity:')
   try {
-    ref = store.resolveSession ? await store.resolveSession(plan.sessionId) : null
+    const id = antigravityLink ? `conversation://${plan.sessionId}` : plan.sessionId
+    ref = store.resolveSession ? await store.resolveSession(id) : null
   } catch (err) {
     console.warn('Deep-link resolve failed:', err)
   }
@@ -68,6 +70,11 @@ async function loadDeepLink(
     // The session WAS resolved — a load failure here must NOT silently open a different session.
     await loadTarget(store, dispatch, projectEncoded, ref.sessionId, ref.source, cancelled)
       .catch((err) => console.warn('Deep-link session load failed:', err))
+    return
+  }
+
+  if (antigravityLink) {
+    dispatch({ type: 'SET_ERROR', error: 'Could not open this Antigravity conversation.' })
     return
   }
 

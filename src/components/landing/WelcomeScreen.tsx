@@ -2,6 +2,7 @@ import { useRef, useEffect, useState, type DragEvent } from 'react'
 import { useFileLoader } from '../../hooks/useFileLoader'
 import { useAppState } from '../../hooks/useSessionStore'
 import { getCherryStudioBrowserModeNotice, supportsDirectoryPicker } from '../../lib/fs-access'
+import { AntigravityAvailability } from '../shared/AntigravityAvailability'
 
 export function WelcomeScreen() {
   const { loadDirectory, loadFromFiles, loadFromHandle, switchDirectory } = useFileLoader()
@@ -71,7 +72,7 @@ export function WelcomeScreen() {
 
         <h1 className="text-2xl font-bold text-stone-900 mb-1.5 tracking-tight font-sans">Decision Flow Viewer</h1>
         <p className="text-stone-500 text-sm mb-8 leading-relaxed max-w-xs mx-auto font-sans">
-          Visualize Claude Code, Codex, and Cherry Studio sessions. User prompts and decisions take center stage.
+          Visualize Claude Code, Codex, Cherry Studio, and Antigravity sessions. User prompts and decisions take center stage.
         </p>
 
         {state.loading && (
@@ -109,6 +110,7 @@ export function WelcomeScreen() {
             <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-left text-[13px] leading-relaxed text-amber-900">
               <span className="font-semibold">Cherry Studio boundary:</span> {getCherryStudioBrowserModeNotice()}
             </div>
+            {!state.loading && <AntigravityAvailability />}
 
             <input
               type="file"

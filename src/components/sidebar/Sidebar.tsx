@@ -9,6 +9,7 @@ import {
   type CodexThreadNode,
 } from '../../lib/codex-navigation'
 import { SOURCE_METADATA, SOURCE_ORDER } from '../../lib/source-metadata'
+import { AntigravityAvailability } from '../shared/AntigravityAvailability'
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`
@@ -72,6 +73,7 @@ const SOURCE_FILTERS: Array<{ key: SourceFilter; label: string }> = [
   { key: 'claude', label: 'Claude' },
   { key: 'codex', label: 'Codex' },
   { key: 'cherrystudio', label: 'Cherry Studio' },
+  { key: 'antigravity', label: 'Antigravity' },
 ]
 
 interface SidebarProps {
@@ -292,6 +294,7 @@ export function Sidebar({
         )}
       </div>
 
+      {sourceFilter === 'antigravity' && !projects.some(project => project.source === 'antigravity') && <AntigravityAvailability />}
       {sourceOrder.map((source) => {
         const sectionProjects = filteredProjects.filter((project) => project.source === source)
         if (sectionProjects.length === 0) return null
