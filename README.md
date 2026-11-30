@@ -1,13 +1,12 @@
 # Claude Flow Viewer
 
-A browser-based viewer for local Claude Code, Codex, and Cherry Studio session history. Visualize conversation flows, decision points, tool calls, and timeline events from your local AI desktop clients.
+A browser-based viewer for [local agent conversation history](#session-files). Visualize conversation flows, decision points, tool calls, and timeline events.
 
 ## Features
 
 - 📊 **Timeline Visualization** - See the flow of your conversation with timestamps and decision points
 - 🌳 **Tree Structure** - View conversation branches and rewound paths
-- 🧭 **Source-Aware Navigation** - Browse separate `Claude`, `Codex`, and `Cherry Studio` sections, filter by source, and keep source identity visible
-- 🍒 **Cherry Studio Support** - Load Cherry Studio agent sessions from local `agents.db` plus recovered regular chats from the same local IndexedDB/Local Storage-backed user-data store alongside `Claude` and `Codex`
+- 🧭 **Source-Aware Navigation** - Browse and filter by source while keeping source identity visible
 - 🤖 **Codex Task Map** - Organize `Codex` history as main tasks, delegated work, and unlinked delegated runs instead of a flat rollout list
 - 🗺️ **Readable Codex Workspace** - Open `Codex` sessions into a conversation-first reading surface, then inspect structure and diagnostics only when needed
 - ⚡ **Fast Startup Scan** - Dev mode reuses a persistent local scan cache, avoids double `/api/scan` on boot, and loads `Codex` root tasks first so the first screen appears quickly
@@ -123,7 +122,7 @@ Claude 原始记录上下文定位与渲染／文件引用坐标分开。`parse-
 npm run dev
 ```
 
-Opens the Vite dev URL printed in the terminal, usually `http://localhost:5173`; if that port is occupied, Vite may choose the next available port such as `5174`. The local server automatically loads sessions from local Claude, Codex, and Cherry Studio data roots, including Cherry Studio agent sessions and recovered regular chats when the local API is available.
+Open the Vite URL printed in the terminal. The local server can access the [supported session stores](#session-files).
 
 ### Preview and Browser-Only Modes
 
@@ -132,11 +131,9 @@ npm run build
 npm run preview
 ```
 
-`npm run preview` serves the production build with the same local Node/Vite API middleware mounted, so it can auto-load local Claude, Codex, and Cherry Studio roots like dev mode.
+`npm run preview` serves the production build with the same local Node/Vite API middleware as dev mode.
 
 If you serve the built files without the Vite preview server, use the directory picker to select your home directory, `.claude`, or `.codex`, or drag-and-drop one of those folders into the welcome screen.
-
-Browser/manual file access mode still does not load Cherry Studio sessions. Cherry Studio support is currently local-server-only because the browser/manual store does not read the app's local user-data stores or recover Cherry regular chats; use `npm run dev` or `npm run preview` so the local Node/Vite API can load them.
 
 ### Export and Local Share
 
@@ -183,26 +180,24 @@ The viewer supports these local source layouts:
 
 - Claude Code: `~/.claude/projects/{project}/{session}.jsonl`
 - Codex: `~/.codex/sessions/**/*.jsonl` plus optional `~/.codex/session_index.jsonl`
-- Antigravity CLI: `~/.gemini/antigravity-cli` or `ANTIGRAVITY_APP_DATA_DIR` in local server mode
-
-Antigravity uses Python 3.10+ and the
-[history reader](https://github.com/daymade/claude-code-skills/blob/main/daymade-claude-code/read-claude-code-history/scripts/read_antigravity_session.py)
-from the `read-claude-code-history` skill. The server discovers an installed reader
-in `~/.agents/skills`, `~/.claude/skills` or `~/.codex/skills`. Set
-`CLAUDE_FLOW_ANTIGRAVITY_READER` to an absolute reader path for alternate installations.
-Run `npm run dev` or `npm run preview` to browse the indexed conversations by workspace.
-Paste a bare UUID or `conversation://<uuid>` into search to open an exact session.
-Open `/?source=antigravity` to browse this source without initializing the
-full-library text index. Exact session lookup and original steps are available in this view.
-Turn on the tool and marker filters to inspect tool activity and compaction.
-Open **Original step** to retrieve the source record and expand shortened previews.
-If the transcript changes, reopen the session to refresh the original-step links.
-The session view reports gaps in the retained log.
 - Cherry Studio: server-backed support for agent sessions from `Data/agents.db` plus recovered regular chats from the resolved local `userData` dir. The resolver checks `~/.cherrystudio/config/config.json` first, then default macOS `CherryStudio` / `CherryStudioDev` app-data paths, using `Local Storage` / `IndexedDB` presence to find the active install.
+- [Antigravity CLI](#antigravity-cli)
+
+#### Antigravity CLI
+
+Antigravity requires the local dev or preview server, Python 3.10+, and the
+[history reader](https://github.com/daymade/claude-code-skills/blob/main/daymade-claude-code/read-claude-code-history/scripts/read_antigravity_session.py)
+from the `read-claude-code-history` skill. The server defaults to `~/.gemini/antigravity-cli` and searches the installed skill roots in this order: `~/.agents/skills`, `~/.claude/skills`, then `~/.codex/skills`. Set `ANTIGRAVITY_APP_DATA_DIR` to select another store. Set `CLAUDE_FLOW_ANTIGRAVITY_READER` to an absolute reader path to replace discovery. The reader must expose `--timeline` and `--original-record`.
+
+1. Open `/?source=antigravity` on the Vite URL to browse this source without initializing the full-library text index.
+2. Paste the conversation UUID into search, or use `conversation://<uuid>` in either viewer mode. Exact lookup works for a known UUID even when its conversation has no index entry.
+3. Open **Original step** to retrieve the record behind a timeline entry. Reopen the conversation if the transcript changes to refresh the record links. The timeline includes retained history such as later CLI-submitted inputs. Applying a takeover boundary is part of the [continuation workflow](https://github.com/daymade/claude-code-skills/blob/main/daymade-claude-code/local-conversation-history/references/antigravity-takeover.md).
+
+#### Source-specific behavior
 
 All sources are normalized into the same UI model. Claude sessions stay grouped by encoded project directory; Codex sessions are grouped by `cwd` from `session_meta`; Cherry Studio sessions are grouped under a `Cherry Studio` source project backed by the resolved local `userData` directory.
 
-If you are using browser/manual file access instead of the dev/preview server, Cherry Studio remains unavailable in that mode. The browser store can browse Claude Code and Codex folders, but it does not currently load Cherry Studio's local app-data stores or recover Cherry regular chats on its own.
+Use local server mode for Cherry Studio app-data stores and recovered chats. Browser/manual file access can browse Claude Code and Codex folders.
 
 Manual import accepts raw session files (`.jsonl` / `.json`). Markdown exports are intentionally not a supported source because they lose the original tool-call, role, and thread structure that the viewer needs for faithful rendering.
 
@@ -280,6 +275,12 @@ Only user decisions are shown by default, matching the CLI behavior.
 ```bash
 npx vitest              # Watch mode
 npx vitest run          # Run once
+```
+
+For the Antigravity UUID and original-step regression, run:
+
+```bash
+npx vitest run src/lib/__tests__/vite-plugin-claude-data.test.ts -t 'opens an Antigravity takeover UUID'
 ```
 
 ### Type Checking
