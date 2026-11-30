@@ -647,6 +647,7 @@ describe('vite-plugin-claude-data', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     if (tempRoot) {
       await fs.rm(tempRoot, { recursive: true, force: true })
     }
@@ -723,6 +724,63 @@ describe('vite-plugin-claude-data', () => {
     expect(ref.projectEncoded).toBe('codex:/Users/test/workspace/codex-app')
     expect(ref.sessionId).toBe('019cd000-0000-7000-8000-000000000001')
     expect(ref.meta?.id).toBe('019cd000-0000-7000-8000-000000000001')
+  })
+
+  it('opens an Antigravity takeover UUID and returns its exact first request', async () => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const originalRequest = 'In this workspace, create takeover-marker.txt with the exact text: continued-here.'
+    const cliInput = 'Reopen the original Antigravity session and write injected-marker.txt.'
+    const records = [originalRequest, cliInput].map((text, index) => ({
+      step_index: index * 2,
+      type: 'USER_INPUT',
+      source: 'USER_EXPLICIT',
+      content: `<USER_REQUEST>${text}</USER_REQUEST>`,
+    }))
+    const timeline = {
+      coverage: { parse_errors: 0, unanchored_steps: 0, duplicate_steps: [], missing_step_count: 1, full_transcript_present: false },
+      steps: records.map((record, index) => ({
+        ...record, text: [originalRequest, cliInput][index], tools: [], truncated_fields: [], preview_clipped: false,
+      })),
+    }
+    const appData = path.join(tempRoot, 'antigravity')
+    const transcript = path.join(appData, 'brain', id, '.system_generated', 'logs', 'transcript.jsonl')
+    await writeJsonl(transcript, records)
+    const reader = path.join(appData, 'reader.py')
+    await fs.writeFile(reader, [
+      'import json, sys',
+      'args = sys.argv',
+      "conversation_id = args[args.index('--session') + 1]",
+      `assert conversation_id == ${JSON.stringify(id)}`,
+      "if '--timeline' in args:",
+      `    result = json.loads(${JSON.stringify(JSON.stringify(timeline))})`,
+      "elif '--step' in args:",
+      "    step = int(args[args.index('--step') + 1])",
+      `    records = json.loads(${JSON.stringify(JSON.stringify(records))})`,
+      "    result = {'steps': [{'step_index': step, 'original_record': row} for row in records if row['step_index'] == step]}",
+      'else:',
+      `    result = json.loads(${JSON.stringify(JSON.stringify({
+        summary_metadata: {}, time_range: {}, step_count: 2, user_inputs: [{ text: originalRequest }],
+      }))})`,
+      "print(json.dumps(dict(result, status='ok', conversation_id=conversation_id)))",
+    ].join('\n'))
+    vi.stubEnv('CLAUDE_FLOW_ANTIGRAVITY_READER', reader)
+    vi.stubEnv('ANTIGRAVITY_APP_DATA_DIR', appData)
+
+    const request = await setupPlugin()
+    const resolution = await request(`/api/resolve-session?id=${encodeURIComponent(`conversation://${id}`)}`)
+    expect(resolution.statusCode).toBe(200)
+    const ref = JSON.parse(resolution.body)
+    expect(ref).toMatchObject({ source: 'antigravity', sessionId: id, meta: { firstPromptPreview: originalRequest } })
+    const session = await request(`/api/session/antigravity/${encodeURIComponent(ref.projectEncoded)}/${id}`)
+    expect(session.statusCode).toBe(200)
+    const { data } = JSON.parse(session.body)
+    expect(data.prompts.map((prompt: { fullText: string }) => prompt.fullText)).toEqual([originalRequest, cliInput])
+    const link = data.messages[0].antigravityRecord
+    expect(link).toMatchObject({ sessionId: id, step: 0 })
+    const params = new URLSearchParams({ id: link.sessionId, step: String(link.step), revision: link.revision })
+    const original = await request(`/api/antigravity/original?${params}`)
+    expect(original.statusCode).toBe(200)
+    expect(JSON.parse(original.body)).toEqual({ record: records[0] })
   })
 
   it('resolves a Claude session by bare id whose filename is a UUID', async () => {
