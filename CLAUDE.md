@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-Decision Flow Viewer — a browser-based viewer for local Claude Code, Codex, and Cherry Studio session history. Supports Claude JSONL sessions in `~/.claude/projects/**/*.jsonl`, Codex rollout sessions in `~/.codex/sessions/**/*.jsonl`, and server-backed Cherry Studio sessions from the resolved local user-data store: agent sessions from `Data/agents.db` plus recovered regular chats from the same IndexedDB/Local Storage-backed app data.
+Decision Flow Viewer displays local agent history in the browser. Setup and supported stores are in [Session Files](README.md#session-files).
 
 ## Commands
 
@@ -25,6 +25,7 @@ npx vitest run src/components/sidebar/Sidebar.test.tsx
 
 ## Local Runtime
 
+- For Antigravity source setup, exact conversation lookup and original steps, follow [Antigravity CLI](README.md#antigravity-cli). Keep original-step requests bound to the displayed transcript revision and run the [UUID regression](README.md#running-tests) when changing that path.
 - Embed conversation view is opt-in via `view=conversation`. Seed filters and handle filtered/empty/pending transcript guidance in the shared `SessionReader`/`SessionView`; keep the standard viewer and unspecified embed defaults unchanged. In this view, automatic latest skips blank AI prose; preserve explicit record navigation and originals. Optional `window_focus=latest-conversation` selects the latest user input or nonempty AI prose in a complete original-context window; require its bound mode acknowledgement and applied response proof. The behavior and host action contract are in README's Embedded Reader section.
 - Declare the embed's loaded-window Find scope through `SessionReader`'s optional `findScopeLabel`; keep the shared component responsible for its focus/collapse visibility contract in README's Embedded Reader section.
 - Deferred original payloads require explicit top-level `deferred_original=1` or `deferred_original=2` after host negotiation; never add it based only on an endpoint path. Use the packaged producer after full canonical and independent authority validation, preserve typed presentations, and hydrate exact single records through the bound endpoint. Tool/Raw/images and complete Find share one scoped result; empty Find and positional forceMount do not read closed Raw. Strict Raw records use the paired optional Raw byte witness and exact frozen-record hydration; never inline Raw in a presentation or reconstruct its number tokens. Keep the protocol and hash boundaries in README's Embedded Reader section.
@@ -69,7 +70,7 @@ AppShell active session wrapper → [data-export-primary] / [data-export-live] �
 ### FileStore Abstraction (`src/lib/fs-access.ts`)
 
 Implementations behind one `FileStore` interface, tried in order:
-1. **APIFileStore** — Dev mode: Vite server plugin (`vite-plugin-claude-data.ts`) serves source-aware endpoints for `~/.claude` and `~/.codex`
+1. **APIFileStore** — Local dev and preview use the Vite server plugin (`vite-plugin-claude-data.ts`) for [server-backed sources](README.md#session-files).
 2. **FSAccessStore** — Production: File System Access API (`showDirectoryPicker`), user picks home directory, `.claude`, or `.codex`
 3. **InputFallbackStore** — Drag-and-drop file input fallback
 
@@ -77,7 +78,7 @@ Implementations behind one `FileStore` interface, tried in order:
 - `/api/scan` — Scan all projects, return `ProjectMeta[]` with session markers
 - `/api/scan-project/:source/:projectEncoded` — Scan all sessions for one project
 - `/api/session/:source/:project/:session` — Read full session content for parsing
-- `/api/resolve-session?id=` — Locate a session by identifier alone (a bare UUID, a `topic:` Cherry chat id, or a Cherry agent id `session_<epoch>_<random>`) across all source roots, bypassing the per-project 50-cap; returns `ResolvedSessionRef { source, projectEncoded, sessionId, meta }` or 404. A located file ALWAYS carries `meta` — a minimal fallback (keyed off the file mtime) is synthesized when the head-scan finds none — so the client can always derive `activeSession`. Server-side validation is authoritative (it never trusts the client detector): the id is reduced to a strict UUID, a separator-free `topic:` id, or a `session_…` agent id, and path-traversal is rejected with 400.
+- `/api/resolve-session?id=` — Locate a session by exact identifier even outside the scanned project list. A match provides `meta` so the client can derive `activeSession`. Use the server's `resolveSessionById` for accepted identifiers and validation.
 - `/api/tool-result/:source/:project/:session/:path` — Read tool result overflow files (`claude` only)
 - `/api/share` — Persist the current standalone HTML snapshot under the local share root
 - `/share/:id/` — Serve a persisted local share snapshot by id

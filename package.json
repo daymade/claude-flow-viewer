@@ -1,7 +1,7 @@
 {
   "name": "claude-flow-viewer",
   "version": "0.1.0",
-  "description": "Browser-based viewer for local Claude Code and Codex session history",
+  "description": "Browser-based viewer for local agent conversation history",
   "author": "daymade",
   "license": "MIT",
   "repository": {
